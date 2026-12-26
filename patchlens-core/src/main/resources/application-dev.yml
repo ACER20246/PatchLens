@@ -1,0 +1,20 @@
+server:
+  port: 8080
+
+patchlens:
+  datasource:
+    host: 127.0.0.1
+    port: 5432
+    database: patchlens
+    username: postgres_user
+    password: postgres_password
+  redis:
+    host: 127.0.0.1
+    port: 6379
+    database: 0
+
+  elasticsearch:
+    uris: http://127.0.0.1:9200
+
+  kafka:
+    bootstrap-servers: 127.0.0.1:9092

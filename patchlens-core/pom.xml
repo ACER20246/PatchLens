@@ -91,6 +91,11 @@
             <artifactId>commonmark</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
+        </dependency>
+
         <!-- 共享 DTO、状态机枚举与平台接口模块 -->
         <dependency>
             <groupId>com.github.acer20246</groupId>
