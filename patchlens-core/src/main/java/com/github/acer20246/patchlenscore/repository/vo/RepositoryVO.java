@@ -5,6 +5,7 @@ import enums.SyncStatus;
 import java.time.OffsetDateTime;
 
 public record RepositoryVO(
+        Long id,
         Platform platform,
         String owner,
         String name,

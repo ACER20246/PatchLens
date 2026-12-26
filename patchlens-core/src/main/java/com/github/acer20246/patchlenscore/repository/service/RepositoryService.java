@@ -2,10 +2,12 @@ package com.github.acer20246.patchlenscore.repository.service;
 
 import com.github.acer20246.patchlenscore.repository.dto.RepositoryDTO;
 import com.github.acer20246.patchlenscore.repository.mapper.RepositoryMapper;
+import com.github.acer20246.patchlenscore.repository.messaging.RepoSyncProducer;
 import com.github.acer20246.patchlenscore.repository.vo.RepositoryVO;
 import entity.Repository;
 import enums.Platform;
 import enums.SyncStatus;
+import enums.SyncTrigger;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
@@ -19,6 +21,8 @@ import java.util.Locale;
 public class RepositoryService {
 
     private final RepositoryMapper repositoryMapper;
+    private final RepoSyncProducer repoSyncProducer;
+
     public RepositoryVO createRepository(RepositoryDTO repositoryDTO) {
         // 实现创建仓库的逻辑
         URI uri;
@@ -40,7 +44,8 @@ public class RepositoryService {
         Repository repository = getRepository(uri);
         // 保存仓库信息
         repositoryMapper.insert(repository);
-        return new RepositoryVO(repository.getPlatform(), repository.getOwner(), repository.getName(), repository.getSyncStatus(), repository.getCreatedAt()
+        repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.REGISTER);
+        return new RepositoryVO(repository.getId(), repository.getPlatform(), repository.getOwner(), repository.getName(), repository.getSyncStatus(), repository.getCreatedAt()
         );
     }
 

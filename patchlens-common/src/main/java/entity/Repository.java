@@ -1,5 +1,7 @@
 package entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
 import enums.Platform;
 import enums.SyncStatus;
 import lombok.AllArgsConstructor;
@@ -22,6 +24,7 @@ public class Repository implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /** 主键 ID */
+    @TableId(type = IdType.AUTO)
     private Long id;
 
     /** 代码托管平台：GITHUB / GITEE */
