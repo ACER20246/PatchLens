@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: patchlens-core
+  profiles:
+    active: dev
+
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://${patchlens.datasource.host}:${patchlens.datasource.port}/${patchlens.datasource.database}?sslmode=disable
+    username: ${patchlens.datasource.username}
+    password: ${patchlens.datasource.password}
+
+  data:
+    redis:
+      host: ${patchlens.redis.host}
+      port: ${patchlens.redis.port}
+      database: ${patchlens.redis.database}
+      timeout: 500ms
+
+  elasticsearch:
+    uris: ${patchlens.elasticsearch.uris}
+
+  kafka:
+    bootstrap-servers: ${patchlens.kafka.bootstrap-servers}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: patchlens-core
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+mybatis-plus:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+      #开启驼峰命名
+    map-underscore-to-camel-case: true
+
