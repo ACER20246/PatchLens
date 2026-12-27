@@ -6,14 +6,15 @@ import com.github.acer20246.patchlenscore.repository.mapper.RepositoryMapper;
 import com.github.acer20246.patchlenscore.repository.messaging.RepoSyncProducer;
 import com.github.acer20246.patchlenscore.repository.vo.RepositoryVO;
 import entity.Repository;
+import enums.ErrorCode;
 import enums.Platform;
 import enums.SyncStatus;
+import exception.BizException;
 import com.github.acer20246.patchlenscore.repository.messaging.SyncTrigger;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
-import org.springframework.http.HttpStatus;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.time.OffsetDateTime;
@@ -55,8 +56,21 @@ public class RepositoryService {
         }
         // Host 白名单映射到 Platform
         Repository repository = getRepository(uri);
-        // 保存仓库信息
-        repositoryMapper.insert(repository);
+        String repoKey = repository.getPlatform() + "/" + repository.getOwner() + "/" + repository.getName();
+
+        LambdaQueryWrapper<Repository> wrapper = new LambdaQueryWrapper<Repository>()
+                .eq(Repository::getPlatform, repository.getPlatform())
+                .eq(Repository::getOwner, repository.getOwner())
+                .eq(Repository::getName, repository.getName());
+        if (repositoryMapper.exists(wrapper)) {
+            throw new BizException(ErrorCode.CONFLICT, "仓库已存在: " + repoKey);
+        }
+        // 保存仓库信息（捕获 DuplicateKeyException 兜底并发穿透）
+        try {
+            repositoryMapper.insert(repository);
+        } catch (DuplicateKeyException e) {
+            throw new BizException(ErrorCode.CONFLICT, "仓库已存在: " + repoKey, e);
+        }
         repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.REGISTER);
         return RepositoryVO.from(repository);
     }
@@ -83,7 +97,7 @@ public class RepositoryService {
     public RepositoryVO getRepository(Long id) {
         Repository repository = repositoryMapper.selectById(id);
         if (repository == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "仓库不存在: " + id);
+            throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在: " + id);
         }
         return RepositoryVO.from(repository);
     }
@@ -112,10 +126,14 @@ public class RepositoryService {
             throw new IllegalArgumentException("仓库路径格式应为 /owner/repo(.git)");
         }
 
-        String owner = segments[0];
-        String name = segments[1].endsWith(".git")
+        String owner = segments[0].toLowerCase(Locale.ROOT);
+        String rawName = segments[1].endsWith(".git")
                 ? segments[1].substring(0, segments[1].length() - 4)
                 : segments[1];
+        String name = rawName.toLowerCase(Locale.ROOT);
+        if (owner.isBlank() || name.isBlank()) {
+            throw new IllegalArgumentException("仓库路径格式应为 /owner/repo(.git)");
+        }
         Repository repository = new Repository();
         repository.setPlatform(platform);
         repository.setOwner(owner);
@@ -134,7 +152,7 @@ public class RepositoryService {
     public RepositoryVO triggerManualSync(Long id) {
         Repository repository = repositoryMapper.selectById(id);
         if (repository == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "仓库不存在: " + id);
+            throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在: " + id);
         }
         repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.MANUAL);
         return RepositoryVO.from(repository);

@@ -40,6 +40,7 @@ public class RepositoryController {
         log.info("获取仓库: {}", id);
         return repositoryService.getRepository(id);
     }
+
     @PostMapping("/{id}/sync")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public RepositoryVO triggerSync(@PathVariable Long id) {
