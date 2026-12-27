@@ -37,3 +37,8 @@ mybatis-plus:
       #开启驼峰命名
     map-underscore-to-camel-case: true
 
+patchlens:
+  git:
+    base-dir: ./data/repos   # 本地仓库缓存根目录
+    timeout-seconds: 120     # clone / fetch 超时时间
+
