@@ -1,5 +1,6 @@
 package com.github.acer20246.patchlenscore.repository.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.acer20246.patchlenscore.repository.dto.RepositoryDTO;
 import com.github.acer20246.patchlenscore.repository.mapper.RepositoryMapper;
 import com.github.acer20246.patchlenscore.repository.messaging.RepoSyncProducer;
@@ -10,12 +11,18 @@ import enums.SyncStatus;
 import com.github.acer20246.patchlenscore.repository.messaging.SyncTrigger;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Locale;
 
+/**
+ * 仓库服务类，处理仓库相关的业务逻辑。
+ */
 @Service
 @RequiredArgsConstructor
 public class RepositoryService {
@@ -23,6 +30,12 @@ public class RepositoryService {
     private final RepositoryMapper repositoryMapper;
     private final RepoSyncProducer repoSyncProducer;
 
+    /**
+     * 创建一个新的仓库。
+     *
+     * @param repositoryDTO 仓库数据传输对象
+     * @return 创建的仓库视图对象
+     */
     public RepositoryVO createRepository(RepositoryDTO repositoryDTO) {
         // 实现创建仓库的逻辑
         URI uri;
@@ -45,10 +58,42 @@ public class RepositoryService {
         // 保存仓库信息
         repositoryMapper.insert(repository);
         repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.REGISTER);
-        return new RepositoryVO(repository.getId(), repository.getPlatform(), repository.getOwner(), repository.getName(), repository.getSyncStatus(), repository.getCreatedAt()
-        );
+        return RepositoryVO.from(repository);
     }
 
+    /**
+     * 列出所有仓库。
+     *
+     * @return 仓库视图对象列表
+     */
+    public List<RepositoryVO> listRepositories() {
+        return repositoryMapper.selectList(
+                        new LambdaQueryWrapper<Repository>().orderByDesc(Repository::getId)
+                ).stream()
+                .map(RepositoryVO::from)
+                .toList();
+    }
+
+    /**
+     * 获取指定 ID 的仓库。
+     *
+     * @param id 仓库 ID
+     * @return 仓库视图对象
+     */
+    public RepositoryVO getRepository(Long id) {
+        Repository repository = repositoryMapper.selectById(id);
+        if (repository == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "仓库不存在: " + id);
+        }
+        return RepositoryVO.from(repository);
+    }
+
+    /**
+     * 根据 URI 获取仓库信息。
+     *
+     * @param uri 仓库 URI
+     * @return 仓库对象
+     */
     private static @NonNull Repository getRepository(URI uri) {
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         Platform platform = switch (host) {
@@ -78,5 +123,20 @@ public class RepositoryService {
         repository.setCreatedAt(OffsetDateTime.now());
         repository.setSyncStatus(SyncStatus.INIT);
         return repository;
+    }
+
+    /**
+     * 触发手动同步指定 ID 的仓库。
+     *
+     * @param id 仓库 ID
+     * @return 仓库视图对象
+     */
+    public RepositoryVO triggerManualSync(Long id) {
+        Repository repository = repositoryMapper.selectById(id);
+        if (repository == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "仓库不存在: " + id);
+        }
+        repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.MANUAL);
+        return RepositoryVO.from(repository);
     }
 }
