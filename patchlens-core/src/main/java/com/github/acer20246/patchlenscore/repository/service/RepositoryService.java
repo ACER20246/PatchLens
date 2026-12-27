@@ -1,21 +1,29 @@
 package com.github.acer20246.patchlenscore.repository.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.acer20246.patchlenscore.repository.dto.RepositoryDTO;
 import com.github.acer20246.patchlenscore.repository.mapper.RepositoryMapper;
 import com.github.acer20246.patchlenscore.repository.messaging.RepoSyncProducer;
 import com.github.acer20246.patchlenscore.repository.vo.RepositoryVO;
 import entity.Repository;
+import enums.ErrorCode;
 import enums.Platform;
 import enums.SyncStatus;
+import exception.BizException;
 import com.github.acer20246.patchlenscore.repository.messaging.SyncTrigger;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Locale;
 
+/**
+ * 仓库服务类，处理仓库相关的业务逻辑。
+ */
 @Service
 @RequiredArgsConstructor
 public class RepositoryService {
@@ -23,6 +31,12 @@ public class RepositoryService {
     private final RepositoryMapper repositoryMapper;
     private final RepoSyncProducer repoSyncProducer;
 
+    /**
+     * 创建一个新的仓库。
+     *
+     * @param repositoryDTO 仓库数据传输对象
+     * @return 创建的仓库视图对象
+     */
     public RepositoryVO createRepository(RepositoryDTO repositoryDTO) {
         // 实现创建仓库的逻辑
         URI uri;
@@ -42,13 +56,58 @@ public class RepositoryService {
         }
         // Host 白名单映射到 Platform
         Repository repository = getRepository(uri);
-        // 保存仓库信息
-        repositoryMapper.insert(repository);
+        String repoKey = repository.getPlatform() + "/" + repository.getOwner() + "/" + repository.getName();
+
+        LambdaQueryWrapper<Repository> wrapper = new LambdaQueryWrapper<Repository>()
+                .eq(Repository::getPlatform, repository.getPlatform())
+                .eq(Repository::getOwner, repository.getOwner())
+                .eq(Repository::getName, repository.getName());
+        if (repositoryMapper.exists(wrapper)) {
+            throw new BizException(ErrorCode.CONFLICT, "仓库已存在: " + repoKey);
+        }
+        // 保存仓库信息（捕获 DuplicateKeyException 兜底并发穿透）
+        try {
+            repositoryMapper.insert(repository);
+        } catch (DuplicateKeyException e) {
+            throw new BizException(ErrorCode.CONFLICT, "仓库已存在: " + repoKey, e);
+        }
         repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.REGISTER);
-        return new RepositoryVO(repository.getId(), repository.getPlatform(), repository.getOwner(), repository.getName(), repository.getSyncStatus(), repository.getCreatedAt()
-        );
+        return RepositoryVO.from(repository);
     }
 
+    /**
+     * 列出所有仓库。
+     *
+     * @return 仓库视图对象列表
+     */
+    public List<RepositoryVO> listRepositories() {
+        return repositoryMapper.selectList(
+                        new LambdaQueryWrapper<Repository>().orderByDesc(Repository::getId)
+                ).stream()
+                .map(RepositoryVO::from)
+                .toList();
+    }
+
+    /**
+     * 获取指定 ID 的仓库。
+     *
+     * @param id 仓库 ID
+     * @return 仓库视图对象
+     */
+    public RepositoryVO getRepository(Long id) {
+        Repository repository = repositoryMapper.selectById(id);
+        if (repository == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在: " + id);
+        }
+        return RepositoryVO.from(repository);
+    }
+
+    /**
+     * 根据 URI 获取仓库信息。
+     *
+     * @param uri 仓库 URI
+     * @return 仓库对象
+     */
     private static @NonNull Repository getRepository(URI uri) {
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         Platform platform = switch (host) {
@@ -67,10 +126,14 @@ public class RepositoryService {
             throw new IllegalArgumentException("仓库路径格式应为 /owner/repo(.git)");
         }
 
-        String owner = segments[0];
-        String name = segments[1].endsWith(".git")
+        String owner = segments[0].toLowerCase(Locale.ROOT);
+        String rawName = segments[1].endsWith(".git")
                 ? segments[1].substring(0, segments[1].length() - 4)
                 : segments[1];
+        String name = rawName.toLowerCase(Locale.ROOT);
+        if (owner.isBlank() || name.isBlank()) {
+            throw new IllegalArgumentException("仓库路径格式应为 /owner/repo(.git)");
+        }
         Repository repository = new Repository();
         repository.setPlatform(platform);
         repository.setOwner(owner);
@@ -78,5 +141,20 @@ public class RepositoryService {
         repository.setCreatedAt(OffsetDateTime.now());
         repository.setSyncStatus(SyncStatus.INIT);
         return repository;
+    }
+
+    /**
+     * 触发手动同步指定 ID 的仓库。
+     *
+     * @param id 仓库 ID
+     * @return 仓库视图对象
+     */
+    public RepositoryVO triggerManualSync(Long id) {
+        Repository repository = repositoryMapper.selectById(id);
+        if (repository == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在: " + id);
+        }
+        repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.MANUAL);
+        return RepositoryVO.from(repository);
     }
 }

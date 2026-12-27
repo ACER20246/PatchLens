@@ -6,14 +6,17 @@ import com.github.acer20246.patchlenscore.repository.vo.RepositoryVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
+/**
+ * 仓库控制器，处理与仓库相关的 HTTP 请求。
+ */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/api/repository")
+@RequestMapping("/api/repos")
 @Slf4j
 public class RepositoryController {
 
@@ -22,7 +25,26 @@ public class RepositoryController {
     @PostMapping
     public RepositoryVO createRepository(@RequestBody @Valid RepositoryDTO repositoryDTO) {
         // 实现创建仓库的逻辑
-        log.info("Creating repository: {}", repositoryDTO);
+        log.info("创建仓库: {}", repositoryDTO);
         return repositoryService.createRepository(repositoryDTO);
+    }
+
+    @GetMapping
+    public List<RepositoryVO> listRepositories() {
+        log.info("列出所有仓库");
+        return repositoryService.listRepositories();
+    }
+
+    @GetMapping("/{id}")
+    public RepositoryVO getRepository(@PathVariable Long id) {
+        log.info("获取仓库: {}", id);
+        return repositoryService.getRepository(id);
+    }
+
+    @PostMapping("/{id}/sync")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RepositoryVO triggerSync(@PathVariable Long id) {
+        log.info("Manual sync requested for repositoryId={}", id);
+        return repositoryService.triggerManualSync(id);
     }
 }
