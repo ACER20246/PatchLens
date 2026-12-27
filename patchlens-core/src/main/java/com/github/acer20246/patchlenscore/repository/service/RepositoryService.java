@@ -7,7 +7,7 @@ import com.github.acer20246.patchlenscore.repository.vo.RepositoryVO;
 import entity.Repository;
 import enums.Platform;
 import enums.SyncStatus;
-import enums.SyncTrigger;
+import com.github.acer20246.patchlenscore.repository.messaging.SyncTrigger;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;

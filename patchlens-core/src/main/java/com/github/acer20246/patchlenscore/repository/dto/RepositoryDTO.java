@@ -1,4 +1,5 @@
 package com.github.acer20246.patchlenscore.repository.dto;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 

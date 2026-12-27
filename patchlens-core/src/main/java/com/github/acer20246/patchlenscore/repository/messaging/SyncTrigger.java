@@ -1,4 +1,4 @@
-package enums;
+package com.github.acer20246.patchlenscore.repository.messaging;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
