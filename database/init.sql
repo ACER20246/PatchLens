@@ -35,11 +35,14 @@ CREATE TABLE code_chunk (
     start_line  INT          NOT NULL,
     end_line    INT          NOT NULL,
     content     TEXT         NOT NULL,
+    content_hash VARCHAR(64)  NOT NULL,
+    embedding_model VARCHAR(64)  NOT NULL,
     embedding   vector(1024)
 );
 
 CREATE INDEX idx_chunk_repo_file ON code_chunk(repo_id, file_path);
 CREATE INDEX idx_chunk_embedding_hnsw ON code_chunk USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX idx_chunk_hash_model ON code_chunk(repo_id, content_hash, embedding_model);
 
 -- 3. 轻量跨文件符号引用表（支撑 find_symbol_references 工具）
 CREATE TABLE code_symbol_ref (

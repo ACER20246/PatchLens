@@ -41,10 +41,12 @@ public class RepositoryController {
         return repositoryService.getRepository(id);
     }
 
+
     @PostMapping("/{id}/sync")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public RepositoryVO triggerSync(@PathVariable Long id) {
-        log.info("Manual sync requested for repositoryId={}", id);
-        return repositoryService.triggerManualSync(id);
+    public RepositoryVO triggerSync(@PathVariable Long id,
+                                    @RequestParam(name = "force", defaultValue = "false") boolean force) {
+        log.info("Manual sync requested for repositoryId={}, force={}", id, force);
+        return repositoryService.triggerManualSync(id, force);
     }
 }

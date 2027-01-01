@@ -10,19 +10,24 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.ResetCommand;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
+import org.eclipse.jgit.diff.RawText;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.AbstractTreeIterator;
 import org.eclipse.jgit.treewalk.CanonicalTreeParser;
 import org.eclipse.jgit.treewalk.EmptyTreeIterator;
+import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.util.io.DisabledOutputStream;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.util.FileSystemUtils;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -43,10 +48,11 @@ public class JGitService {
     /**
      * 同步仓库并分析差异
      * @param repository 仓库信息
+     * @param force 是否忽略上次索引的提交并全量扫描
      * @return 同步结果
      * @throws IllegalStateException 如果操作失败
      */
-    public GitSyncResult syncAndDiff(Repository repository) throws IllegalStateException {
+    public GitSyncResult syncAndDiff(Repository repository, boolean force) throws IllegalStateException {
         //1. 同步仓库
         log.info("开始同步仓库: {}", repository);
         validateRepository(repository);
@@ -55,7 +61,8 @@ public class JGitService {
         boolean hasLocalRepo = Files.isDirectory(localRepoPath.resolve(".git"));
         try(Git  git = hasLocalRepo ? openAndFetch(localRepoPath) : cloneRepository(remoteRepoUrl, localRepoPath)) {
             org.eclipse.jgit.lib.Repository jGitRepo = git.getRepository();
-            String lastSha = repository.getLastIndexedSha();
+            //如果 force 为 true，则忽略上次索引的提交，直接全量扫描
+            String lastSha = force ? null : repository.getLastIndexedSha();
             String headSha = resolveDefaultHeadSha(git);
             // 情况 1：无需更新（lastSha 与 headSha 一致）
             if (lastSha != null && lastSha.equals(headSha)) {

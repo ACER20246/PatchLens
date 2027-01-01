@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.github.acer20246.patchlenscore.index.mapper.CodeChunkMapper">
+
+    <insert id="insertRows">
+        INSERT INTO code_chunk
+        (repo_id, file_path, symbol_name, start_line, end_line, content, content_hash, embedding_model)
+        VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (#{row.repoId}, #{row.filePath}, #{row.symbolName}, #{row.startLine}, #{row.endLine},
+             #{row.content}, #{row.contentHash}, #{row.embeddingModel})
+        </foreach>
+    </insert>
+</mapper>

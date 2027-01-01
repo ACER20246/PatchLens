@@ -71,7 +71,8 @@ public class RepositoryService {
         } catch (DuplicateKeyException e) {
             throw new BizException(ErrorCode.CONFLICT, "仓库已存在: " + repoKey, e);
         }
-        repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.REGISTER);
+        // 发送仓库同步消息，触发后台同步任务
+        repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.REGISTER, false);
         return RepositoryVO.from(repository);
     }
 
@@ -147,14 +148,15 @@ public class RepositoryService {
      * 触发手动同步指定 ID 的仓库。
      *
      * @param id 仓库 ID
+     * @param force 是否强制重建索引
      * @return 仓库视图对象
      */
-    public RepositoryVO triggerManualSync(Long id) {
+    public RepositoryVO triggerManualSync(Long id, boolean force) {
         Repository repository = repositoryMapper.selectById(id);
         if (repository == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在: " + id);
         }
-        repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.MANUAL);
+        repoSyncProducer.sendRepoSyncMessage(repository.getId(), SyncTrigger.MANUAL, force);
         return RepositoryVO.from(repository);
     }
 }

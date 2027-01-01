@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.github.acer20246.patchlenscore.index.mapper.CodeSymbolRefMapper">
+
+    <insert id="insertRows">
+        INSERT INTO code_symbol_ref
+        (repo_id, file_path, caller_symbol, callee_name, line_num)
+        VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (#{row.repoId}, #{row.filePath}, #{row.callerSymbol}, #{row.calleeName}, #{row.lineNum})
+        </foreach>
+    </insert>
+
+</mapper>

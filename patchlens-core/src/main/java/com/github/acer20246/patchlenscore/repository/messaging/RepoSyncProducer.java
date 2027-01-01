@@ -17,8 +17,8 @@ public class RepoSyncProducer {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
 
-    public void sendRepoSyncMessage(Long repositoryId, SyncTrigger trigger) {
-        RepoSyncMessage msg = new RepoSyncMessage(repositoryId, trigger, System.currentTimeMillis());
+    public void sendRepoSyncMessage(Long repositoryId, SyncTrigger trigger, boolean force) {
+        RepoSyncMessage msg = new RepoSyncMessage(repositoryId, trigger, System.currentTimeMillis(), force);
         String payload = objectMapper.writeValueAsString(msg);
         String key = String.valueOf(repositoryId);
         kafkaTemplate.send(KafkaTopics.REPO_SYNC, key, payload)

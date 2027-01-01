@@ -39,6 +39,12 @@ public class CodeChunk implements Serializable {
     /** 代码切片原文 */
     private String content;
 
+    /** 代码切片内容的哈希值，用于快速去重 */
+    private String contentHash;
+
+    /** 代码切片使用的向量模型和版本 */
+    private String embeddingModel;
+
     /** 代码向量（对应 vector(1024)） */
     private float[] embedding;
 }
