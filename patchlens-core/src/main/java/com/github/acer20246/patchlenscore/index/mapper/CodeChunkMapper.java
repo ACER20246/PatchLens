@@ -16,4 +16,8 @@ public interface CodeChunkMapper extends BaseMapper<CodeChunk> {
 
 
     int insertRows(@Param("rows") List<CodeChunk> rows);
+
+    List<CodeChunk> selectExistingEmbeddings(@Param("repoId") Long repoId,
+                                            @Param("model") String model,
+                                            @Param("hashes") List<String> hashes);
 }

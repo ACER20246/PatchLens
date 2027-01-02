@@ -10,7 +10,11 @@ import java.util.List;
  * @param codeChunks
  * @param codeSymbolRefs
  */
-public record AstParserResult(List<CodeChunk> codeChunks, List<CodeSymbolRef> codeSymbolRefs) {
+public record AstParserResult(
+
+        List<CodeChunk> codeChunks,
+        List<CodeSymbolRef> codeSymbolRefs
+) {
     public AstParserResult(List<CodeChunk> codeChunks, List<CodeSymbolRef> codeSymbolRefs) {
         this.codeChunks = codeChunks;
         this.codeSymbolRefs = codeSymbolRefs;

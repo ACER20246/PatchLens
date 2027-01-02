@@ -3,13 +3,32 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.github.acer20246.patchlenscore.index.mapper.CodeChunkMapper">
 
+    <resultMap id="embeddingResult" type="entity.CodeChunk">
+        <result column="content_hash" property="contentHash"/>
+        <result column="embedding" property="embedding" javaType="[F"
+                typeHandler="com.github.acer20246.patchlenscore.index.mapper.VectorTypeHandler"/>
+    </resultMap>
+
+    <select id="selectExistingEmbeddings" resultMap="embeddingResult">
+        SELECT content_hash, embedding
+        FROM code_chunk
+        WHERE repo_id = #{repoId}
+          AND embedding_model = #{model}
+          AND embedding IS NOT NULL
+          AND content_hash IN
+        <foreach collection="hashes" item="hash" open="(" separator="," close=")">
+            #{hash}
+        </foreach>
+    </select>
+
     <insert id="insertRows">
         INSERT INTO code_chunk
-        (repo_id, file_path, symbol_name, start_line, end_line, content, content_hash, embedding_model)
+        (repo_id, file_path, symbol_name, start_line, end_line, content, content_hash, embedding_model, embedding)
         VALUES
         <foreach collection="rows" item="row" separator=",">
             (#{row.repoId}, #{row.filePath}, #{row.symbolName}, #{row.startLine}, #{row.endLine},
-             #{row.content}, #{row.contentHash}, #{row.embeddingModel})
+             #{row.content}, #{row.contentHash}, #{row.embeddingModel},
+             CAST(#{row.embedding,jdbcType=VARCHAR,typeHandler=com.github.acer20246.patchlenscore.index.mapper.VectorTypeHandler} AS vector))
         </foreach>
     </insert>
 </mapper>

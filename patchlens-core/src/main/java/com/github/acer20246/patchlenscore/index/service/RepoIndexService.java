@@ -19,20 +19,17 @@ import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
-import org.springframework.beans.factory.annotation.Value;
+import com.github.acer20246.patchlenscore.embedding.config.EmbeddingProperties;
+import com.github.acer20246.patchlenscore.embedding.service.EmbeddingService;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Arrays;
-import java.util.HexFormat;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Consumer;
 
 @Service
@@ -48,8 +45,9 @@ public class RepoIndexService {
     private final CodeSymbolRefMapper codeSymbolRefMapper;
     private final List<CodeAstParser> parsers;
 
-    @Value("${patchlens.embedding.model:UNASSIGNED}")
-    private String embeddingModel;
+    private final EmbeddingService embeddingService;
+    private final EmbeddingProperties embeddingProperties;
+    private final TransactionOperations transactions;
 
 
     /**
@@ -59,11 +57,12 @@ public class RepoIndexService {
      * @param result Git 同步结果
      * @throws UncheckedIOException 如果读取 Git 文件失败
      */
-    @Transactional
     public void index(Long repoId, GitSyncResult result) {
         if(!result.fullSync() && result.changedFiles().isEmpty()) {
             return;
         }
+        List<CodeChunk> chunks = new ArrayList<>();
+        List<CodeSymbolRef> refs = new ArrayList<>();
         try(Git git= Git.open(result.repoDir().toFile());
             RevWalk commits = new RevWalk(git.getRepository())) {
             // 进行索引操作
@@ -71,27 +70,6 @@ public class RepoIndexService {
             // 获取最新提交的树对象
             var headTree = commits.parseCommit(ObjectId.fromString(result.headSha())).getTree();
 
-            if(result.fullSync()){
-                // 全量同步，删除旧索引
-                codeSymbolRefMapper.delete(Wrappers.<CodeSymbolRef>lambdaQuery()
-                        .eq(CodeSymbolRef::getRepoId, repoId));
-                codeChunkMapper.delete(Wrappers.<CodeChunk>lambdaQuery()
-                        .eq(CodeChunk::getRepoId, repoId));
-            } else {
-                // 不同变更的新旧路径可能重叠，先清理所有受影响的路径，再写入新索引。
-                Set<String> affectedPaths = new LinkedHashSet<>();
-                for (ChangedFile changedFile : result.changedFiles()) {
-                    if (changedFile.oldPath() != null) {
-                        affectedPaths.add(changedFile.oldPath());
-                    }
-                    if (changedFile.newPath() != null) {
-                        affectedPaths.add(changedFile.newPath());
-                    }
-                }
-                for (String path : affectedPaths) {
-                    deleteFileIndex(repoId, path);
-                }
-            }
             // 遍历变更文件，解析并索引
             for (ChangedFile changedFile : result.changedFiles()) {
                 String path = changedFile.newPath();
@@ -125,12 +103,104 @@ public class RepoIndexService {
                     if(!RawText.isBinary(content)){
                         // 解析文件内容并索引
                         var parsed = parser.get().parse(path, new String(content, StandardCharsets.UTF_8));
-                        insertParsed(repoId, path, parsed);
+                        //补充模型信息等
+                        prepareParsed(repoId, path, parsed);
+                        chunks.addAll(parsed.codeChunks());
+                        refs.addAll(parsed.codeSymbolRefs());
                     }
                 }
             }
         } catch (IOException e) {
             throw new UncheckedIOException("读取仓库索引文件失败，repoId=" + repoId, e);
+        }
+        Map<String, float[]> existingEmbeddings = loadExistingEmbeddings(repoId, chunks);
+        List<CodeChunk> pending = new ArrayList<>();
+        for (CodeChunk chunk : chunks) {
+            float[] embedding =
+                    existingEmbeddings.get(chunk.getContentHash());
+
+            if (embedding != null && embedding.length == 1024) {
+                chunk.setEmbedding(embedding);
+            } else {
+                pending.add(chunk);
+            }
+        }
+        // 生成代码块的嵌入向量
+        generateEmbeddings(pending);
+        // 使用事务批量插入索引数据，确保数据一致性
+        transactions.executeWithoutResult(status -> {
+            clearOldIndex(repoId, result);
+            // 批量插入代码块和符号引用数据
+            insertInBatches(chunks, codeChunkMapper::insertRows);
+            insertInBatches(refs, codeSymbolRefMapper::insertRows);
+        });
+    }
+
+    /**
+     * 加载已有的嵌入向量，避免重复计算。
+     * @param repoId 仓库ID
+     * @param chunks 代码块
+     * @return 一个映射，键为代码块的内容哈希，值为对应的嵌入向量
+     */
+    private Map<String,float[]> loadExistingEmbeddings(Long repoId, List<CodeChunk> chunks) {
+        if(chunks.isEmpty()){
+            return Map.of();
+        }
+        List<String> hashes = chunks.stream().map(CodeChunk::getContentHash).distinct().toList();
+        // 查询数据库中已有的嵌入向量，避免重复计算
+        List<CodeChunk> existing = codeChunkMapper.selectExistingEmbeddings(repoId, embeddingProperties.getModel(), hashes);
+        Map<String,float[]> embeddings = new HashMap<>();
+        for (CodeChunk chunk : existing) {
+            embeddings.put(chunk.getContentHash(), chunk.getEmbedding());
+        }
+        return embeddings;
+    }
+
+    /**
+     * 生成代码块的嵌入向量(Embeddings)。
+     * @param chunks 代码块列表
+     */
+    private void generateEmbeddings(List<CodeChunk> chunks) {
+        if (chunks.isEmpty()) {
+            return;
+        }
+        List<String> texts = chunks.stream().map(CodeChunk::getContent).toList();
+        List<float[]> embeddings = embeddingService.embed(texts);
+        if (embeddings.size() != chunks.size()) {
+            throw new IllegalStateException("向量数量与代码分块数量不一致");
+        }
+        for (int i = 0; i < chunks.size(); i++) {
+            chunks.get(i).setEmbedding(embeddings.get(i));
+        }
+    }
+
+    /**
+     * 清理旧索引数据，根据同步结果决定是全量清理还是增量清理。
+     *
+     * @param repoId 仓库 ID
+     * @param result Git 同步结果
+     */
+    private void clearOldIndex(Long repoId, GitSyncResult result) {
+        if(result.fullSync()){
+            // 全量同步，删除旧索引
+            codeSymbolRefMapper.delete(Wrappers.<CodeSymbolRef>lambdaQuery()
+                    .eq(CodeSymbolRef::getRepoId, repoId));
+            codeChunkMapper.delete(Wrappers.<CodeChunk>lambdaQuery()
+                    .eq(CodeChunk::getRepoId, repoId));
+        } else {
+            // 不同变更的新旧路径可能重叠，先清理所有受影响的路径，再写入新索引。
+            Set<String> affectedPaths = new LinkedHashSet<>();
+            for (ChangedFile changedFile : result.changedFiles()) {
+                if (changedFile.oldPath() != null) {
+                    affectedPaths.add(changedFile.oldPath());
+                }
+                if (changedFile.newPath() != null) {
+                    affectedPaths.add(changedFile.newPath());
+                }
+            }
+            for (String path : affectedPaths) {
+                deleteFileIndex(repoId, path);
+            }
         }
     }
 
@@ -149,24 +219,22 @@ public class RepoIndexService {
     }
 
     /**
-     * 插入解析后的符号引用和代码切片数据到数据库。
+     * 补充解析结果中的仓库、路径和模型信息。
      * @param repoId 仓库ID
      * @param path 文件路径
      * @param parsed 解析结果
      */
-    private void insertParsed(Long repoId, String path, AstParserResult parsed) {
+    private void prepareParsed(Long repoId, String path, AstParserResult parsed) {
         parsed.codeChunks().forEach(chunk -> {
             chunk.setRepoId(repoId);
             chunk.setFilePath(path);
             chunk.setContentHash(contentHash(chunk.getContent()));
-            chunk.setEmbeddingModel(embeddingModel);
+            chunk.setEmbeddingModel(embeddingProperties.getModel());
         });
         parsed.codeSymbolRefs().forEach(ref -> {
             ref.setRepoId(repoId);
             ref.setFilePath(path);
         });
-        insertInBatches(parsed.codeChunks(), codeChunkMapper::insertRows);
-        insertInBatches(parsed.codeSymbolRefs(), codeSymbolRefMapper::insertRows);
     }
 
     /**
@@ -203,8 +271,10 @@ public class RepoIndexService {
      */
     private boolean isGenerated(String path) {
         return Arrays.stream(path.split("/"))
-                .anyMatch(segment -> segment.startsWith(".") || segment.equals("node_modules")
-                || segment.equals("build") || segment.equals("target"));
+                .anyMatch(segment -> segment.startsWith(".")
+                        || segment.equals("node_modules")
+                        || segment.equals("build")
+                        || segment.equals("target"));
     }
 
 }

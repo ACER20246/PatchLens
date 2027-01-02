@@ -18,3 +18,8 @@ patchlens:
 
   kafka:
     bootstrap-servers: 127.0.0.1:9092
+
+  embedding:
+    api-key: sk-ws-H.DMDPEMRI.1bdb.MEUCIDs5A6ezDOhMmWCBs00lhnH23UFH5gUjo0aQrTnhcOo_AiEA94ufp_253tU-i9IrdePVHcZ56z-8p10SoG6ax_9MXh0
+    url: https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1/embeddings
+    model: qwen3.7-text-embedding-flash

@@ -41,4 +41,10 @@ patchlens:
   git:
     base-dir: ./data/repos   # 本地仓库缓存根目录
     timeout-seconds: 120     # clone / fetch 超时时间
+  embedding:
+    api-key: ${patchlens.embedding.api-key}
+    url: ${patchlens.embedding.url}
+    model: ${patchlens.embedding.model}
+    dimensions: 1024
+    batch-size: 20
 
